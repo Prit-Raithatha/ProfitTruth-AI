@@ -158,7 +158,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
     k[3].metric("CFO / PAT",fmt(r.CFO_PAT,"ratio"))
     k[4].metric("Free cash flow",fmt(r.FCF))
     st.caption("Financial amounts are displayed in the units/currency returned by the provider or supplied CSV. Check filings for scale and currency.")
-    tabs=st.tabs(["Executive overview","Earnings quality","Profitability & DuPont","Efficiency & cash cycle","Working capital","Liquidity & leverage","Common-size & trends","Market context","Liquidity Toolkit","Forensic score models","Project finance lab","Forensic Case Studies","Event Impact & DiD Research","Alerts & analyst brief","Data & methodology"])
+    tabs=st.tabs(["Executive overview","Earnings quality","Profitability & DuPont","Efficiency & cash cycle","Working capital","Liquidity & leverage","Market context","Liquidity Toolkit","Forensic score models","Project finance lab","Alerts & analyst brief","Data & methodology"])
     with tabs[0]:
         a,b=st.columns([1.5,1])
         with a:
@@ -222,15 +222,6 @@ def dashboard(raw,company,source,ticker=None,price=None):
         with a: st.line_chart(d.set_index("Year")[["Current_Ratio","Quick_Ratio","Cash_Ratio"]],use_container_width=True)
         with b: st.line_chart(d.set_index("Year")[["Debt_Equity","Debt_Assets","Debt_Capital"]],use_container_width=True)
         st.dataframe(d[["Year","Current_Ratio","Quick_Ratio","Cash_Ratio","Debt_Equity","Debt_Assets","Debt_Capital","Interest_Coverage"]],use_container_width=True,hide_index=True)
-    with tabs[6]:
-        st.subheader("Common-size income statement")
-        common=pd.DataFrame({"Gross profit":d["Gross_Profit"]/d["Revenue"],"Operating income":d["Operating_Income"]/d["Revenue"],"Net income":d["PAT"]/d["Revenue"]},index=d["Year"])
-        st.dataframe(common.style.format("{:.1%}",na_rep="—"),use_container_width=True)
-        st.subheader("Common-size balance sheet")
-        common_bs=pd.DataFrame({"Receivables":d["Receivables"]/d["Total_Assets"],"Inventory":d["Inventory"]/d["Total_Assets"],"Current assets":d["Current_Assets"]/d["Total_Assets"],"Total liabilities":d["Total_Liabilities"]/d["Total_Assets"],"Equity":d["Equity"]/d["Total_Assets"]},index=d["Year"])
-        st.dataframe(common_bs.style.format("{:.1%}",na_rep="—"),use_container_width=True)
-        st.subheader("Horizontal trend index (first year = 100)")
-        st.line_chart(d.set_index("Year")[["Revenue_Index","PAT_Index"]],use_container_width=True)
     with tabs[7]:
         st.subheader("Market context — separate from accounting score")
         if price is not None and not price.empty:
@@ -243,7 +234,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
                 fields=["marketCap","trailingPE","forwardPE","priceToBook","dividendYield","beta","sector","industry","currency"]
                 st.json({x:info.get(x) for x in fields if info.get(x) is not None})
             except Exception: st.caption("Company profile and valuation fields were not returned.")
-    with tabs[13]:
+    with tabs[10]:
         st.subheader("Investigation alerts")
         if flags:
             for name,msg in flags: st.warning(f"**{name}:** {msg}")
@@ -254,7 +245,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
         with st.expander("AI analyst brief (copy into your preferred AI assistant)"):
             st.code(brief)
             st.download_button("Download analyst brief",brief.encode(),"profittruth_analyst_brief.txt")
-    with tabs[14]:
+    with tabs[11]:
         st.write("Live ticker data and market prices are retrieved from Yahoo Finance through yfinance, an unofficial interface. Yahoo Finance is an aggregator, not the legal filing source. Verify figures against exchange disclosures and audited annual reports.")
         st.write("Net Income is used as a PAT proxy when available. FCF = CFO − positive capex spend. Prior-year assets and receivables are derived from the preceding annual period.")
         st.write("The 0–100 score equally weights five heuristic indicators. It is not statistically validated, sector-adjusted, or a fraud detector. Missing fields remain unavailable; they are not silently imputed.")
@@ -331,129 +322,6 @@ def dashboard(raw,company,source,ticker=None,price=None):
         max_debt=max_service*tenor if rate==0 else max_service*(1-(1+rate)**(-tenor))/rate
         st.metric("Illustrative maximum level-payment debt",fmt(max_debt))
         st.caption("Simplified annuity illustration assuming constant annual CFADS, level annual debt service, fixed interest and no fees, reserves, balloon or sculpting. A bankable model requires period-by-period CFADS and a sculpted repayment schedule.")
-    with tabs[11]:
-        st.subheader("Forensic case-study workbench")
-        st.caption("Lecture-based teaching cases. Figures below are reported in the uploaded lecture material and should be checked against primary regulatory orders and company filings before external use.")
-        case=st.selectbox("Select case study",["Coffee Day Enterprises (CDEL)","Dhenu Buildcon Infra Ltd.","Kore Digital Ltd."])
-        if case=="Coffee Day Enterprises (CDEL)":
-            st.markdown("**Core question: where did the cash actually go?**")
-            st.write("The lecture describes alleged transfers from CDEL subsidiaries to promoter-linked MACEL recorded as purchase advances, with a large gap between cash transferred and goods/services evidenced.")
-            a,b,cx=st.columns(3)
-            a.metric("Advances described in lecture","₹3,535 Cr")
-            b.metric("Goods/services described","₹35 Cr")
-            cx.metric("Lecture advance / revenue","~83%")
-            st.write("Illustrative lecture ratios:")
-            adv=st.number_input("Related-party advances (₹ crore)",min_value=0.0,value=3535.0,step=10.0,key="cdd_adv")
-            rev=st.number_input("Revenue (₹ crore)",min_value=0.0,value=4264.0,step=10.0,key="cdd_rev")
-            goods=st.number_input("Verified goods/services received (₹ crore)",min_value=0.0,value=35.0,step=1.0,key="cdd_goods")
-            purchases=st.number_input("Booked purchases (₹ crore)",min_value=0.0,value=3535.0,step=10.0,key="cdd_purchases")
-            inventory=st.number_input("Inventory increase attributable to purchases (₹ crore)",min_value=0.0,value=35.0,step=1.0,key="cdd_inventory")
-            x,y,z=st.columns(3)
-            x.metric("Advances / revenue",fmt(adv/rev if rev else np.nan,"pct"))
-            y.metric("Goods evidenced / advances",fmt(goods/adv if adv else np.nan,"pct"))
-            z.metric("Purchases / inventory increase",fmt(purchases/inventory if inventory else np.nan,"ratio"))
-            st.markdown("**Investigation steps**")
-            st.markdown("- Trace subsidiary bank statements to MACEL and onward beneficiaries; identify circular flows.\\n- Match purchase orders, invoices, GST records, delivery challans, stock registers and physical inventory.\\n- Reconcile related-party disclosures, board approvals, ageing and recoverability of advances.\\n- Compare cash-flow classification with the economic substance of payments.")
-            st.warning("The case figures and allegations are presented as described in the lecture material, not as a new independent finding by this app.")
-        elif case=="Dhenu Buildcon Infra Ltd.":
-            st.markdown("**Core question: did the money genuinely come from independent lenders or investors?**")
-            a,b,cx=st.columns(3)
-            a.metric("Base amount described","~₹25 Cr")
-            b.metric("Purported loans described","~₹1,000 Cr")
-            cx.metric("Later conversion to equity described","~₹840 Cr")
-            base=st.number_input("Traceable original funds (₹ crore)",min_value=0.0,value=25.0,step=1.0,key="dh_base")
-            loan=st.number_input("Recorded / purported loans (₹ crore)",min_value=0.0,value=1000.0,step=10.0,key="dh_loan")
-            converted=st.number_input("Debt converted to equity (₹ crore)",min_value=0.0,value=840.0,step=10.0,key="dh_conv")
-            a,b=st.columns(2)
-            a.metric("Recorded loans / base funds",fmt(loan/base if base else np.nan,"ratio"))
-            b.metric("Converted / recorded loans",fmt(converted/loan if loan else np.nan,"pct"))
-            st.markdown("**Investigation steps**")
-            st.markdown("- Build a source-to-use bank trail for every lender and intermediary.\\n- Verify lender identity, beneficial ownership, financial capacity and independent source of funds.\\n- Map common directors, addresses, shareholders and related parties.\\n- Reconcile loan agreements, confirmations, bank credits, end-use and preferential allotment records.\\n- Recalculate leverage and interest coverage before and after any debt-to-equity conversion.")
-            st.warning("The figures reflect allegations described in the lecture's discussion of an interim regulatory order. They are not presented as adjudicated facts.")
-        else:
-            st.markdown("**Core question: did the reported revenue represent genuine customer transactions?**")
-            st.metric("Revenue misstatement figure described in lecture","~₹541 Cr")
-            st.markdown("**Investigation steps**")
-            st.markdown("- Verify customer contracts, invoices, delivery/performance evidence and subsequent collections.\\n- Check GST filings and customer/vendor existence and operating substance.\\n- Examine subsidiary creation, consolidation entries, common addresses and related-party links.\\n- Compare revenue growth with receivables, CFO, debtor days and customer concentration.\\n- Trace bank receipts and test for round-tripping or circular settlement.")
-            st.warning("The figure is attributed to the lecture's summary of regulatory allegations. Verify the underlying order and company filings before relying on it.")
-        st.subheader("Analyst evidence log")
-        st.caption("Use this checklist to record what has actually been verified. A red flag is a request for evidence, not a fraud conclusion.")
-        evidence_items=["Primary regulatory order obtained","Audited annual report and notes reconciled","Bank trail independently traced","Counterparty identity and beneficial ownership checked","Invoices / contracts / GST / delivery evidence checked","Related-party approvals and disclosures reviewed","Management explanation documented"]
-        checked=[]
-        for item in evidence_items:
-            if st.checkbox(item,key="case_"+case+"_"+item): checked.append(item)
-        st.metric("Evidence checks completed",f"{len(checked)} / {len(evidence_items)}")
-    with tabs[12]:
-        st.subheader("Event Impact & DiD Research")
-        st.write("Use this module to study whether an external policy, regulation or corporate event changed an outcome for exposed firms relative to comparable unexposed firms. It is a research design, not a company risk score.")
-        st.latex(r"DiD=(Treated_{post}-Treated_{pre})-(Control_{post}-Control_{pre})")
-        st.latex(r"DDD=DiD_{high\\,exposure}-DiD_{low\\,exposure}")
-        st.info("Useful ProfitTruth applications: test whether an accounting-standard change (including the lecture’s Ind AS and earnings-quality example), disclosure rule, audit regulation, lending-policy shock or other plausibly exogenous event changed earnings quality, accruals, CFO/PAT, leverage or borrowing costs across exposed and comparison firms. Firm size can be the third exposure dimension in a Triple DiD design.")
-        st.markdown("**Panel CSV format**")
-        st.code("firm_id,year,outcome,treated,post,high_exposure\\nA,2022,0.08,1,0,1\\nA,2023,0.06,1,1,1\\nB,2022,0.09,0,0,0\\nB,2023,0.09,0,1,0")
-        sample_panel=pd.DataFrame([["A",2022,.08,1,0,1],["A",2023,.06,1,1,1],["B",2022,.09,0,0,0],["B",2023,.09,0,1,0]],columns=["firm_id","year","outcome","treated","post","high_exposure"])
-        st.download_button("Download panel CSV template",sample_panel.to_csv(index=False).encode(),"profittruth_did_panel_template.csv","text/csv")
-        panel_file=st.file_uploader("Upload firm-year panel CSV for DiD / Triple DiD",type=["csv"],key="did_panel_upload")
-        if panel_file is not None:
-            try:
-                p=pd.read_csv(panel_file)
-                required_cols=["firm_id","year","outcome","treated","post"]
-                absent=[col for col in required_cols if col not in p.columns]
-                if absent:
-                    st.error("Missing columns: "+", ".join(absent))
-                else:
-                    p=p.copy()
-                    for col in ["year","outcome","treated","post"]:
-                        p[col]=pd.to_numeric(p[col],errors="coerce")
-                    if "high_exposure" in p:
-                        p["high_exposure"]=pd.to_numeric(p["high_exposure"],errors="coerce")
-                    p=p.dropna(subset=required_cols)
-                    st.write(f"Usable observations: {len(p):,}; firms: {p.firm_id.nunique():,}; years: {p.year.nunique():,}")
-                    valid_binary=p["treated"].isin([0,1]).all() and p["post"].isin([0,1]).all()
-                    if not valid_binary or p.firm_id.nunique()<4 or p.year.nunique()<2:
-                        st.error("Use binary treated/post indicators, at least four firms and at least two years.")
-                    else:
-                        import statsmodels.formula.api as smf
-                        model=smf.ols("outcome ~ treated * post + C(firm_id) + C(year)",data=p).fit(cov_type="cluster",cov_kwds={"groups":p["firm_id"]})
-                        did=float(model.params.get("treated:post",np.nan))
-                        se=float(model.bse.get("treated:post",np.nan))
-                        pv=float(model.pvalues.get("treated:post",np.nan))
-                        a,b,cx=st.columns(3)
-                        a.metric("DiD estimate",fmt(did))
-                        b.metric("Clustered standard error",fmt(se))
-                        cx.metric("p-value",fmt(pv))
-                        st.caption("Two-way fixed-effects OLS with standard errors clustered by firm. The estimate is in the units of the uploaded outcome variable.")
-                        st.dataframe(pd.DataFrame({"Coefficient":model.params,"Clustered SE":model.bse,"p-value":model.pvalues}),use_container_width=True)
-                        st.line_chart(p.groupby(["year","treated"])["outcome"].mean().unstack("treated").rename(columns={0:"Control",1:"Treated"}))
-                        st.subheader("Triple Difference")
-                        if "high_exposure" in p.columns and p["high_exposure"].dropna().isin([0,1]).all():
-                            ddd_model=smf.ols("outcome ~ treated * post * high_exposure + C(firm_id) + C(year)",data=p).fit(cov_type="cluster",cov_kwds={"groups":p["firm_id"]})
-                            ddd=float(ddd_model.params.get("treated:post:high_exposure",np.nan))
-                            a,b,cx=st.columns(3)
-                            a.metric("DDD estimate",fmt(ddd))
-                            b.metric("Clustered standard error",fmt(ddd_model.bse.get("treated:post:high_exposure",np.nan)))
-                            cx.metric("p-value",fmt(ddd_model.pvalues.get("treated:post:high_exposure",np.nan)))
-                            st.dataframe(pd.DataFrame({"Coefficient":ddd_model.params,"Clustered SE":ddd_model.bse,"p-value":ddd_model.pvalues}),use_container_width=True)
-                        else:
-                            st.info("Add a binary high_exposure column to estimate Triple DiD.")
-                        st.warning("Do not interpret this regression causally without a defensible treatment assignment, comparable control group, parallel-trends assessment, no-anticipation argument, adequate pre/post periods, and appropriate inference. With staggered adoption or heterogeneous effects, basic two-way fixed effects can be misleading; use a modern estimator and specialist review.")
-            except Exception as e:
-                st.error(f"Could not estimate the panel model: {e}")
-        st.subheader("Difference-in-Discontinuities (DiDC) calculator")
-        st.caption("Enter the outcome just above and below a policy cutoff before and after the event. The result is the change in the above-minus-below gap.")
-        a,b=st.columns(2)
-        with a:
-            below_pre=st.number_input("Below cutoff — before",value=9.0,key="didc_bp")
-            above_pre=st.number_input("Above cutoff — before",value=10.0,key="didc_ap")
-        with b:
-            below_post=st.number_input("Below cutoff — after",value=8.0,key="didc_bq")
-            above_post=st.number_input("Above cutoff — after",value=11.0,key="didc_aq")
-        pre_gap=above_pre-below_pre
-        post_gap=above_post-below_post
-        st.metric("DiDC change in discontinuity",fmt(post_gap-pre_gap))
-        st.write(f"Pre-event gap: {pre_gap:.3f}; post-event gap: {post_gap:.3f}. This is descriptive unless the cutoff design and continuity assumptions are justified.")
-        st.subheader("Before interpreting a DiD result")
-        st.markdown("- Define treatment and comparison groups before looking at outcomes.\\n- Check whether pre-event outcome trends are plausibly parallel.\\n- Check no anticipation, spillovers, changing sample composition and concurrent shocks.\\n- Cluster inference at the level treatment is assigned.\\n- Report effect size, uncertainty, sample size and robustness checks.\\n- For Triple DiD, explain the third exposure dimension and why it helps isolate differential treatment effects.")
     st.download_button("Download calculated dataset (CSV)",d.to_csv(index=False).encode(),"profittruth_analysis.csv","text/csv")
 
 st.sidebar.header("Company research")
