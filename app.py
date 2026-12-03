@@ -268,8 +268,15 @@ def dashboard(raw,company,source,ticker=None,price=None):
                 peer_frames.append(selected_data)
 
                 # Retrieve competitor financial data
+                selected_symbol = (
+                    getattr(ticker, "ticker", "").upper()
+                    if ticker is not None else ""
+                )
+
                 for symbol in peer_symbols:
                     try:
+                        if selected_symbol and symbol == selected_symbol:
+                            continue
                         _, peer_raw = fetch_data(symbol)
                         peer_data = calculate(peer_raw).copy()
                         peer_data["Company"] = symbol
@@ -334,83 +341,90 @@ def dashboard(raw,company,source,ticker=None,price=None):
                         available = [
                             name for name, column in metrics.items()
                             if column in comparison.columns
+                            and comparison[column].notna().any()
                         ]
 
-                        st.dataframe(
-                            comparison[
-                                ["Company"] +
-                                [metrics[name] for name in available]
-                            ].rename(
-                                columns={
-                                    metrics[name]: name
-                                    for name in available
-                                }
-                            ),
-                            use_container_width=True,
-                            hide_index=True
-                        )
-
-                        st.subheader("Visual peer comparison")
-
-                        selected_metric = st.selectbox(
-                            "Select financial indicator",
-                            available,
-                            key="peer_comparison_metric"
-                        )
-
-                        selected_column = metrics[selected_metric]
-
-                        chart_data = comparison.set_index("Company")[
-                            [selected_column]
-                        ].dropna()
-
-                        if not chart_data.empty:
-                            st.bar_chart(
-                                chart_data,
-                                use_container_width=True
+                        if not available:
+                            st.warning(
+                                "No comparable financial metrics are available "
+                                "for the selected companies."
+                            )
+                        else:
+                            st.dataframe(
+                                comparison[
+                                    ["Company"] +
+                                    [metrics[name] for name in available]
+                                ].rename(
+                                    columns={
+                                        metrics[name]: name
+                                        for name in available
+                                    }
+                                ),
+                                use_container_width=True,
+                                hide_index=True
                             )
 
-                            st.metric(
-                                "Peer group average",
-                                round(
-                                    chart_data[selected_column].mean(), 3
+                            st.subheader("Visual peer comparison")
+
+                            selected_metric = st.selectbox(
+                                "Select financial indicator",
+                                available,
+                                key="peer_comparison_metric"
+                            )
+
+                            selected_column = metrics[selected_metric]
+
+                            chart_data = comparison.set_index("Company")[
+                                [selected_column]
+                            ].dropna()
+
+                            if not chart_data.empty:
+                                st.bar_chart(
+                                    chart_data,
+                                    use_container_width=True
                                 )
-                            )
 
-                            st.metric(
-                                "Peer group median",
-                                round(
-                                    chart_data[selected_column].median(), 3
+                                st.metric(
+                                    "Peer group average",
+                                    round(
+                                        chart_data[selected_column].mean(), 3
+                                    )
                                 )
+
+                                st.metric(
+                                    "Peer group median",
+                                    round(
+                                        chart_data[selected_column].median(), 3
+                                    )
+                                )
+
+                            st.subheader("Peer ranking")
+
+                            ranking = comparison[
+                                ["Company", selected_column]
+                            ].dropna().sort_values(
+                                selected_column,
+                                ascending=selected_metric in [
+                                    "Debt to Equity",
+                                    "Cash Conversion Cycle"
+                                ]
                             )
 
-                        st.subheader("Peer ranking")
+                            ranking.insert(
+                                0, "Rank", range(1, len(ranking) + 1)
+                            )
 
-                        ranking = comparison[
-                            ["Company", selected_column]
-                        ].dropna().sort_values(
-                            selected_column,
-                            ascending=selected_metric in [
-                                "Debt to Equity",
-                                "Cash Conversion Cycle"
-                            ]
-                        )
+                            st.dataframe(
+                                ranking,
+                                use_container_width=True,
+                                hide_index=True
+                            )
 
-                        ranking.insert(
-                            0, "Rank", range(1, len(ranking) + 1)
-                        )
-
-                        st.dataframe(
-                            ranking,
-                            use_container_width=True,
-                            hide_index=True
-                        )
-
-                        st.caption(
-                            "Peer comparisons are screening tools. "
-                            "Consider industry differences, reporting periods "
-                            "and accounting policies before drawing conclusions."
-                        )
+                            st.caption(
+                                "Peer comparisons are screening tools. "
+                                "Consider industry differences, reporting periods "
+                                "and accounting policies before drawing conclusions."
+                            )
                 else:
                     st.warning("No competitor data could be loaded.")
         else:
@@ -419,7 +433,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
                 "to generate the peer comparison."
             )
 
-    with tabs[10]:
+    with tabs[11]:
         st.subheader("Investigation alerts")
         if flags:
             for name,msg in flags: st.warning(f"**{name}:** {msg}")
@@ -430,12 +444,12 @@ def dashboard(raw,company,source,ticker=None,price=None):
         with st.expander("AI analyst brief (copy into your preferred AI assistant)"):
             st.code(brief)
             st.download_button("Download analyst brief",brief.encode(),"profittruth_analyst_brief.txt")
-    with tabs[11]:
+    with tabs[12]:
         st.write("Live ticker data and market prices are retrieved from Yahoo Finance through yfinance, an unofficial interface. Yahoo Finance is an aggregator, not the legal filing source. Verify figures against exchange disclosures and audited annual reports.")
         st.write("Net Income is used as a PAT proxy when available. FCF = CFO − positive capex spend. Prior-year assets and receivables are derived from the preceding annual period.")
         st.write("The 0–100 score equally weights five heuristic indicators. It is not statistically validated, sector-adjusted, or a fraud detector. Missing fields remain unavailable; they are not silently imputed.")
         st.write("If source labels, consolidated/standalone basis or fiscal year differ from the annual report, reconcile before using the analysis.")
-    with tabs[12]:
+    with tabs[8]:
         st.subheader("Liquidity Toolkit — lecture methods")
         st.caption("Weighted current ratio is a sensitivity analysis. Set recovery weights to reflect asset quality; it is not a universal standard.")
         cash_w=st.slider("Cash realisation weight",0.0,1.0,1.0,0.05)
@@ -466,7 +480,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
             st.metric("Cash runway",f"{cash_balance/burn:.1f} months" if burn>0 else "No net burn on entered assumptions")
         st.subheader("TACR — maturity matching")
         st.write("TACR requires the timing/maturity profile of cash inflows and current liabilities. It cannot be responsibly inferred from aggregate annual balance-sheet totals. Use the receivables ageing and liability maturity schedule before concluding.")
-    with tabs[8]:
+    with tabs[9]:
         st.subheader("Beneish M-Score — manipulation-risk screen")
         st.write("The lecture formula uses DSRI, GMI, AQI, SGI, DEPI, SGAI, TATA and LVGI. It is a screening model, not proof of manipulation, and the lecture notes caution against applying it to banks and insurers.")
         st.latex(r"M=-4.84+0.92DSRI+0.528GMI+0.404AQI+0.892SGI+0.115DEPI-0.172SGAI+4.679TATA-0.327LVGI")
@@ -479,7 +493,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
         st.subheader("Forensic evidence checklist")
         st.markdown("- Verify revenue with invoices, customer confirmations, GST records and bank collections.\n- Review subsidiary substance, related-party links and consolidation entries.\n- Trace funding source-to-use through bank statements; test for circular flows/round-tripping.\n- Review auditor opinion: unqualified, qualified, adverse or disclaimer.\n- Review one-time gains, expense classification shifts, capitalised costs and cash-flow classification.")
         st.warning("A statistical score cannot establish fraud. Confirm every alert against audited notes, exchange filings and independent evidence.")
-    with tabs[9]:
+    with tabs[10]:
         st.subheader("Project finance and debt-service calculator")
         st.caption("Enter project-level forecast figures. This is not calculated from historical company statements.")
         cfads=st.number_input("Annual CFADS",min_value=0.0,value=0.0,step=1.0)
@@ -534,8 +548,3 @@ elif mode=="Upload verified CSV":
         if missing: st.error("Missing required columns: "+", ".join(missing))
         else: dashboard(raw,st.sidebar.text_input("Company name","Uploaded company"),"User-uploaded data")
     else: st.info("Upload a CSV to open the full set of dashboards.")
-else:
-    demo=pd.DataFrame([[2023,1000,90,105,55,900,130,360,220,115,560,38,180,420,480],[2024,1180,112,92,78,1010,175,410,270,145,660,42,220,490,520],[2025,1390,145,78,95,1180,245,455,330,185,770,48,280,590,590]],columns=REQ)
-    demo["Prior_Total_Assets"]=[np.nan,900,1010]; demo["Prior_Receivables"]=[np.nan,130,175]
-    st.warning("Synthetic demonstration data only. Do not treat these as real company figures.")
-    dashboard(demo,"Illustrative company","Synthetic demo")
