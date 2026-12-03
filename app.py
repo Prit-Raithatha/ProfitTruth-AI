@@ -387,8 +387,8 @@ def dashboard(raw,company,source,ticker=None,price=None):
         st.subheader("Event Impact & DiD Research")
         st.write("Use this module to study whether an external policy, regulation or corporate event changed an outcome for exposed firms relative to comparable unexposed firms. It is a research design, not a company risk score.")
         st.latex(r"DiD=(Treated_{post}-Treated_{pre})-(Control_{post}-Control_{pre})")
-        st.latex(r"DDD=DiD_{high\\ exposure}-DiD_{low\\ exposure}")
-        st.info("Useful ProfitTruth applications: study whether an accounting-standard change, disclosure rule, audit regulation, lending-policy shock or other plausibly exogenous event changed earnings quality, accruals, CFO/PAT, leverage or borrowing costs across exposed and comparison firms.")
+        st.latex(r"DDD=DiD_{high\\,exposure}-DiD_{low\\,exposure}")
+        st.info("Useful ProfitTruth applications: test whether an accounting-standard change (including the lecture’s Ind AS and earnings-quality example), disclosure rule, audit regulation, lending-policy shock or other plausibly exogenous event changed earnings quality, accruals, CFO/PAT, leverage or borrowing costs across exposed and comparison firms. Firm size can be the third exposure dimension in a Triple DiD design.")
         st.markdown("**Panel CSV format**")
         st.code("firm_id,year,outcome,treated,post,high_exposure\\nA,2022,0.08,1,0,1\\nA,2023,0.06,1,1,1\\nB,2022,0.09,0,0,0\\nB,2023,0.09,0,1,0")
         sample_panel=pd.DataFrame([["A",2022,.08,1,0,1],["A",2023,.06,1,1,1],["B",2022,.09,0,0,0],["B",2023,.09,0,1,0]],columns=["firm_id","year","outcome","treated","post","high_exposure"])
@@ -423,7 +423,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
                         b.metric("Clustered standard error",fmt(se))
                         cx.metric("p-value",fmt(pv))
                         st.caption("Two-way fixed-effects OLS with standard errors clustered by firm. The estimate is in the units of the uploaded outcome variable.")
-                        st.dataframe(model.summary2().tables[1],use_container_width=True)
+                        st.dataframe(pd.DataFrame({"Coefficient":model.params,"Clustered SE":model.bse,"p-value":model.pvalues}),use_container_width=True)
                         st.line_chart(p.groupby(["year","treated"])["outcome"].mean().unstack("treated").rename(columns={0:"Control",1:"Treated"}))
                         st.subheader("Triple Difference")
                         if "high_exposure" in p.columns and p["high_exposure"].dropna().isin([0,1]).all():
@@ -433,7 +433,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
                             a.metric("DDD estimate",fmt(ddd))
                             b.metric("Clustered standard error",fmt(ddd_model.bse.get("treated:post:high_exposure",np.nan)))
                             cx.metric("p-value",fmt(ddd_model.pvalues.get("treated:post:high_exposure",np.nan)))
-                            st.dataframe(ddd_model.summary2().tables[1],use_container_width=True)
+                            st.dataframe(pd.DataFrame({"Coefficient":ddd_model.params,"Clustered SE":ddd_model.bse,"p-value":ddd_model.pvalues}),use_container_width=True)
                         else:
                             st.info("Add a binary high_exposure column to estimate Triple DiD.")
                         st.warning("Do not interpret this regression causally without a defensible treatment assignment, comparable control group, parallel-trends assessment, no-anticipation argument, adequate pre/post periods, and appropriate inference. With staggered adoption or heterogeneous effects, basic two-way fixed effects can be misleading; use a modern estimator and specialist review.")
