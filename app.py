@@ -40,7 +40,7 @@ def fetch_data(symbol):
         "Depreciation":abs(get(cf,["Depreciation And Amortization","Depreciation"],date)),
         "Total_Debt":get(bs,["Total Debt","Long Term Debt And Capital Lease Obligation"],date),
         "Total_Liabilities":get(bs,["Total Liabilities Net Minority Interest","Total Liabilities"],date),
-        "Equity":get(bs,["Stockholders Equity","Total Equity Gross Minority Interest"],date)})
+        "Equity":get(bs,["Stockholders Equity","Total Equity Gross Minority Interest"],date),\n        "Gross_Profit":get(inc,["Gross Profit"],date),"Operating_Income":get(inc,["Operating Income","EBIT"],date),"Interest_Expense":abs(get(inc,["Interest Expense","Interest Expense Non Operating"],date)),"EBITDA":get(inc,["EBITDA"],date),"Cash":get(bs,["Cash And Cash Equivalents","Cash Cash Equivalents And Short Term Investments"],date),"Accounts_Payable":get(bs,["Accounts Payable","Payables And Accrued Expenses"],date)})
     df=pd.DataFrame(rows).sort_values("Year").reset_index(drop=True)
     df["Prior_Total_Assets"]=df["Total_Assets"].shift(1)
     df["Prior_Receivables"]=df["Receivables"].shift(1)
@@ -48,7 +48,7 @@ def fetch_data(symbol):
 
 def calculate(raw):
     d=raw.copy().sort_values("Year").reset_index(drop=True)
-    for col in REQ[1:]+["Prior_Total_Assets","Prior_Receivables"]:
+    for col in REQ[1:]+["Prior_Total_Assets","Prior_Receivables","Gross_Profit","Operating_Income","Interest_Expense","EBITDA","Cash","Accounts_Payable","Prior_Inventory","Prior_Equity","Prior_Payables"]:
         if col not in d: d[col]=np.nan
         d[col]=pd.to_numeric(d[col],errors="coerce")
     def div(a,b): return np.where(pd.notna(b)&(b!=0),a/b,np.nan)
@@ -104,7 +104,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
     k[3].metric("CFO / PAT",fmt(r.CFO_PAT,"ratio"))
     k[4].metric("Free cash flow",fmt(r.FCF))
     st.caption("Financial amounts are displayed in the units/currency returned by the provider or supplied CSV. Check filings for scale and currency.")
-    tabs=st.tabs(["Executive overview","Earnings quality","Working capital","Liquidity & leverage","Market context","Alerts & analyst brief","Data & methodology"])
+    tabs=st.tabs(["Executive overview","Earnings quality","Profitability & DuPont","Efficiency & cash cycle","Working capital","Liquidity & leverage","Common-size & trends","Market context","Alerts & analyst brief","Data & methodology"])
     with tabs[0]:
         a,b=st.columns([1.5,1])
         with a:
