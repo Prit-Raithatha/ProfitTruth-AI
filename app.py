@@ -325,7 +325,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
     st.download_button("Download calculated dataset (CSV)",d.to_csv(index=False).encode(),"profittruth_analysis.csv","text/csv")
 
 st.sidebar.header("Company research")
-mode=st.sidebar.radio("Select workspace",["Live listed company","Upload verified CSV","Demo data"])
+mode=st.sidebar.radio("Select workspace",["Live listed company","Upload verified CSV"])
 if mode=="Live listed company":
     symbol=st.sidebar.text_input("Ticker","RELIANCE.NS",help="India examples: RELIANCE.NS, TCS.NS, INFY.NS, HDFCBANK.NS. BSE: .BO where available. US: AAPL, MSFT.")
     st.sidebar.caption("NSE tickers commonly end .NS; BSE tickers commonly end .BO.")
