@@ -41,7 +41,7 @@ def fetch_data(symbol):
         "Total_Debt":get(bs,["Total Debt","Long Term Debt And Capital Lease Obligation"],date),
         "Total_Liabilities":get(bs,["Total Liabilities Net Minority Interest","Total Liabilities"],date),
         "Equity":get(bs,["Stockholders Equity","Total Equity Gross Minority Interest"],date),
-        "Gross_Profit":get(inc,["Gross Profit","Gross Profit From Business"],date),"Operating_Income":get(inc,["Operating Income","Operating Income Loss","EBIT"],date),"Operating_Expenses":get(inc,["Operating Expense","Operating Expenses","Total Operating Expenses"],date),"Interest_Expense":abs(get(inc,["Interest Expense","Interest Expense Non Operating"],date)),"EBITDA":get(inc,["EBITDA"],date),"Cash":get(bs,["Cash And Cash Equivalents","Cash Cash Equivalents And Short Term Investments"],date),"Accounts_Payable":get(bs,["Accounts Payable","Payables And Accrued Expenses"],date)})
+        "Gross_Profit":get(inc,["Gross Profit","Gross Profit From Business"],date),"Operating_Income":get(inc,["Operating Income","Operating Income Loss","EBIT"],date),"Operating_Expenses":get(inc,["Operating Expense","Operating Expenses","Total Operating Expenses"],date),"SGA":get(inc,["Selling General And Administration","Selling General Administrative","Selling And Marketing Expense"],date),"PPE":get(bs,["Net PPE","Property Plant And Equipment Net","Properties"],date),"Retained_Earnings":get(bs,["Retained Earnings"],date),"PBT":get(inc,["Pretax Income","Pretax Income","Income Before Tax"],date),"Interest_Expense":abs(get(inc,["Interest Expense","Interest Expense Non Operating"],date)),"EBITDA":get(inc,["EBITDA"],date),"Cash":get(bs,["Cash And Cash Equivalents","Cash Cash Equivalents And Short Term Investments"],date),"Accounts_Payable":get(bs,["Accounts Payable","Payables And Accrued Expenses"],date)})
     df=pd.DataFrame(rows).sort_values("Year").reset_index(drop=True)
     # Provider labels differ by company. Derive gross profit only when revenue and COGS are both reported.
     df["Gross_Profit"]=df["Gross_Profit"].where(df["Gross_Profit"].notna(),df["Revenue"]-df["COGS"])
@@ -52,15 +52,39 @@ def fetch_data(symbol):
     df["Prior_Inventory"]=df["Inventory"].shift(1)
     df["Prior_Equity"]=df["Equity"].shift(1)
     df["Prior_Payables"]=df["Accounts_Payable"].shift(1)
+    df["Prior_PPE"]=df["PPE"].shift(1)
+    df["Prior_SGA"]=df["SGA"].shift(1)
+    df["Prior_Total_Debt"]=df["Total_Debt"].shift(1)
+    df["Prior_Gross_Profit"]=df["Gross_Profit"].shift(1)
     return t,df
 
 def calculate(raw):
     d=raw.copy().sort_values("Year").reset_index(drop=True)
-    for col in REQ[1:]+["Prior_Total_Assets","Prior_Receivables","Gross_Profit","Operating_Income","Operating_Expenses","Interest_Expense","EBITDA","Cash","Accounts_Payable","Prior_Inventory","Prior_Equity","Prior_Payables"]:
+    for col in REQ[1:]+["Prior_Total_Assets","Prior_Receivables","Gross_Profit","Operating_Income","Operating_Expenses","SGA","PPE","Retained_Earnings","PBT","Interest_Expense","EBITDA","Cash","Accounts_Payable","Prior_Inventory","Prior_Equity","Prior_Payables","Prior_PPE","Prior_SGA","Prior_Total_Debt","Prior_Gross_Profit"]:
         if col not in d: d[col]=np.nan
         d[col]=pd.to_numeric(d[col],errors="coerce")
     def div(a,b): return np.where(pd.notna(b)&(b!=0),a/b,np.nan)
     d["FCF"]=d["CFO"]-d["Capex"]
+    d["CCE"]=div(d["CFO"],d["EBITDA"])
+    d["Working_Capital"]=d["Current_Assets"]-d["Current_Liabilities"]
+    d["Working_Capital_Days"]=div(d["Working_Capital"],d["Revenue"])*365
+    d["FFO_Proxy"]=d["PAT"]+d["Depreciation"]
+    d["FFO_TL"]=div(d["FFO_Proxy"],d["Total_Liabilities"])
+    d["ROIC"]=div(d["Operating_Income"]*(1-0.25),d["Equity"]+d["Total_Debt"]-d["Cash"])
+    d["Prior_Invested_Capital"]=d["Prior_Equity"]+d["Prior_Total_Debt"]
+    d["Invested_Capital"]=d["Equity"]+d["Total_Debt"]-d["Cash"]
+    d["NOPAT"]=d["Operating_Income"]*(1-0.25)
+    d["ROIIC"]=div(d["NOPAT"]-d["NOPAT"].shift(1),d["Invested_Capital"]-d["Invested_Capital"].shift(1))
+    d["Modified_DuPont"]=d["Operating_Margin"]*div(d["PBT"],d["Operating_Income"])*div(d["PAT"],d["PBT"])*d["Asset_Turnover"]*d["Equity_Multiplier"]
+    d["DSRI"]=div(div(d["Receivables"],d["Revenue"]),div(d["Prior_Receivables"],d["Revenue"].shift(1)))
+    d["GMI"]=div(div(d["Prior_Gross_Profit"],d["Revenue"].shift(1)),div(d["Gross_Profit"],d["Revenue"]))
+    d["AQI"]=div(1-div(d["Current_Assets"]+d["PPE"],d["Total_Assets"]),1-div(d["Current_Assets"].shift(1)+d["Prior_PPE"],d["Prior_Total_Assets"]))
+    d["SGI"]=div(d["Revenue"],d["Revenue"].shift(1))
+    d["DEPI"]=div(div(d["Depreciation"].shift(1),d["Depreciation"].shift(1)+d["Prior_PPE"]),div(d["Depreciation"],d["Depreciation"]+d["PPE"]))
+    d["SGAI"]=div(div(d["SGA"],d["Revenue"]),div(d["Prior_SGA"],d["Revenue"].shift(1)))
+    d["LVGI"]=div(div(d["Total_Debt"]+d["Total_Liabilities"]-d["Total_Debt"],d["Total_Assets"]),div(d["Prior_Total_Debt"]+(d["Total_Liabilities"].shift(1)-d["Prior_Total_Debt"]),d["Prior_Total_Assets"]))
+    d["TATA"]=d["Sloan_TATA"]
+    d["Beneish_M"]= -4.84+0.92*d["DSRI"]+0.528*d["GMI"]+0.404*d["AQI"]+0.892*d["SGI"]+0.115*d["DEPI"]-0.172*d["SGAI"]+4.679*d["TATA"]-0.327*d["LVGI"]
     d["CFO_PAT"]=div(d["CFO"],d["PAT"])
     d["FCF_PAT"]=div(d["FCF"],d["PAT"])
     d["Sloan_TATA"]=div(d["PAT"]-d["CFO"],(d["Total_Assets"]+d["Prior_Total_Assets"])/2)
@@ -134,7 +158,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
     k[3].metric("CFO / PAT",fmt(r.CFO_PAT,"ratio"))
     k[4].metric("Free cash flow",fmt(r.FCF))
     st.caption("Financial amounts are displayed in the units/currency returned by the provider or supplied CSV. Check filings for scale and currency.")
-    tabs=st.tabs(["Executive overview","Earnings quality","Profitability & DuPont","Efficiency & cash cycle","Working capital","Liquidity & leverage","Common-size & trends","Market context","Alerts & analyst brief","Data & methodology"])
+    tabs=st.tabs(["Executive overview","Earnings quality","Profitability & DuPont","Efficiency & cash cycle","Working capital","Liquidity & leverage","Common-size & trends","Market context","Alerts & analyst brief","Data & methodology","Lecture liquidity toolkit","Forensic score models","Project finance lab"])
     with tabs[0]:
         a,b=st.columns([1.5,1])
         with a:
@@ -234,6 +258,78 @@ def dashboard(raw,company,source,ticker=None,price=None):
         st.write("Net Income is used as a PAT proxy when available. FCF = CFO − positive capex spend. Prior-year assets and receivables are derived from the preceding annual period.")
         st.write("The 0–100 score equally weights five heuristic indicators. It is not statistically validated, sector-adjusted, or a fraud detector. Missing fields remain unavailable; they are not silently imputed.")
         st.write("If source labels, consolidated/standalone basis or fiscal year differ from the annual report, reconcile before using the analysis.")
+    with tabs[10]:
+        st.subheader("Liquidity toolkit — lecture methods")
+        st.caption("Weighted current ratio is a sensitivity analysis. Set recovery weights to reflect asset quality; it is not a universal standard.")
+        cash_w=st.slider("Cash realisation weight",0.0,1.0,1.0,0.05)
+        rec_w=st.slider("Receivables realisation weight",0.0,1.0,0.8,0.05)
+        inv_w=st.slider("Inventory realisation weight",0.0,1.0,0.4,0.05)
+        weighted=(r.Cash*cash_w+r.Receivables*rec_w+r.Inventory*inv_w)/r.Current_Liabilities if pd.notna(r.Current_Liabilities) and r.Current_Liabilities else np.nan
+        q=st.columns(4)
+        q[0].metric("Cash conversion efficiency",fmt(r.CCE,"pct"))
+        q[1].metric("Working-capital days",fmt(r.Working_Capital_Days))
+        q[2].metric("Weighted current ratio",fmt(weighted,"ratio"))
+        q[3].metric("FFO / total liabilities (proxy)",fmt(r.FFO_TL,"pct"))
+        st.write("CCE = CFO / EBITDA. Working-capital days = (Current assets − Current liabilities) / Revenue × 365.")
+        st.write("FFO proxy = PAT + depreciation. A complete FFO calculation should also adjust for amortisation and non-operating gains/losses.")
+        st.subheader("Defensive interval and cash runway inputs")
+        st.caption("Annual statements do not reliably reveal monthly cash burn or cash expenses. Enter verified figures from management accounts or filings.")
+        c1,c2=st.columns(2)
+        with c1:
+            annual_cash_exp=st.number_input("Annual cash operating expenses",min_value=0.0,value=0.0,step=1.0)
+            available_liquid=st.number_input("Available defensive assets (cash + liquid securities + collectible receivables)",min_value=0.0,value=float(r.Cash) if pd.notna(r.Cash) else 0.0,step=1.0)
+            dir_days=available_liquid/(annual_cash_exp/365) if annual_cash_exp>0 else np.nan
+            st.metric("Defensive interval",fmt(dir_days)+" days" if pd.notna(dir_days) else "Enter expenses")
+        with c2:
+            monthly_in=st.number_input("Monthly cash collections",min_value=0.0,value=0.0,step=1.0)
+            monthly_out=st.number_input("Monthly cash expenses",min_value=0.0,value=0.0,step=1.0)
+            cash_balance=st.number_input("Available cash balance",min_value=0.0,value=float(r.Cash) if pd.notna(r.Cash) else 0.0,step=1.0)
+            burn=monthly_out-monthly_in
+            st.metric("Monthly net cash burn",fmt(max(burn,0)))
+            st.metric("Cash runway",f"{cash_balance/burn:.1f} months" if burn>0 else "No net burn on entered assumptions")
+        st.subheader("TACR — maturity matching")
+        st.write("TACR requires the timing/maturity profile of cash inflows and current liabilities. It cannot be responsibly inferred from aggregate annual balance-sheet totals. Use the receivables ageing and liability maturity schedule before concluding.")
+    with tabs[11]:
+        st.subheader("Beneish M-Score — manipulation-risk screen")
+        st.write("The lecture formula uses DSRI, GMI, AQI, SGI, DEPI, SGAI, TATA and LVGI. It is a screening model, not proof of manipulation, and the lecture notes caution against applying it to banks and insurers.")
+        st.latex(r"M=-4.84+0.92DSRI+0.528GMI+0.404AQI+0.892SGI+0.115DEPI-0.172SGAI+4.679TATA-0.327LVGI")
+        if pd.notna(r.Beneish_M):
+            st.metric("Latest Beneish M-Score",f"{r.Beneish_M:.3f}")
+            st.write("Lecture reference cutoff: above −2.22 indicates a higher manipulation-risk screen; below −2.22 indicates lower modelled risk. Interpret only if all inputs are present and comparable.")
+        else:
+            st.info("M-Score is unavailable because one or more required annual statement fields or prior-year comparatives are missing. Do not substitute zeros.")
+        st.dataframe(d[["Year","DSRI","GMI","AQI","SGI","DEPI","SGAI","TATA","LVGI","Beneish_M"]],use_container_width=True,hide_index=True)
+        st.subheader("Forensic evidence checklist")
+        st.markdown("- Verify revenue with invoices, customer confirmations, GST records and bank collections.\n- Review subsidiary substance, related-party links and consolidation entries.\n- Trace funding source-to-use through bank statements; test for circular flows/round-tripping.\n- Review auditor opinion: unqualified, qualified, adverse or disclaimer.\n- Review one-time gains, expense classification shifts, capitalised costs and cash-flow classification.")
+        st.warning("A statistical score cannot establish fraud. Confirm every alert against audited notes, exchange filings and independent evidence.")
+    with tabs[12]:
+        st.subheader("Project finance and debt-service calculator")
+        st.caption("Enter project-level forecast figures. This is not calculated from historical company statements.")
+        cfads=st.number_input("Annual CFADS",min_value=0.0,value=0.0,step=1.0)
+        interest=st.number_input("Annual interest payment",min_value=0.0,value=0.0,step=1.0)
+        principal=st.number_input("Annual principal repayment",min_value=0.0,value=0.0,step=1.0)
+        required=st.number_input("Required DSCR",min_value=0.1,value=1.3,step=0.1)
+        service=interest+principal
+        dscr=cfads/service if service>0 else np.nan
+        a,b,cx=st.columns(3)
+        a.metric("DSCR",fmt(dscr,"ratio"))
+        b.metric("Maximum debt service at target DSCR",fmt(cfads/required))
+        b.caption("CFADS / required DSCR")
+        cx.metric("Coverage status","Covered" if pd.notna(dscr) and dscr>=required else "Below target" if pd.notna(dscr) else "Enter debt service")
+        st.write("DSCR = CFADS / (interest + principal). DSCR below 1.0 means CFADS does not cover scheduled debt service.")
+        st.subheader("LLCR")
+        npv_cfads=st.number_input("NPV of forecast CFADS over remaining loan life",min_value=0.0,value=0.0,step=1.0)
+        outstanding=st.number_input("Outstanding project debt",min_value=0.0,value=0.0,step=1.0)
+        llcr=npv_cfads/outstanding if outstanding>0 else np.nan
+        st.metric("Loan Life Coverage Ratio",fmt(llcr,"ratio"))
+        st.write("LLCR = NPV of forecast CFADS over loan life / outstanding debt. Above 1.0 indicates forecast cash coverage exceeds debt on this simplified basis.")
+        st.subheader("Debt sizing illustration")
+        tenor=st.number_input("Loan tenor (years)",min_value=1,value=5,step=1)
+        rate=st.number_input("Annual interest rate",min_value=0.0,value=0.08,step=0.005,format="%.3f")
+        max_service=cfads/required if required>0 else 0
+        max_debt=max_service*tenor if rate==0 else max_service*(1-(1+rate)**(-tenor))/rate
+        st.metric("Illustrative maximum level-payment debt",fmt(max_debt))
+        st.caption("Simplified annuity illustration assuming constant annual CFADS, level annual debt service, fixed interest and no fees, reserves, balloon or sculpting. A bankable model requires period-by-period CFADS and a sculpted repayment schedule.")
     st.download_button("Download calculated dataset (CSV)",d.to_csv(index=False).encode(),"profittruth_analysis.csv","text/csv")
 
 st.sidebar.header("Company research")
