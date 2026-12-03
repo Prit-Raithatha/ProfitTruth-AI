@@ -41,8 +41,12 @@ def fetch_data(symbol):
         "Total_Debt":get(bs,["Total Debt","Long Term Debt And Capital Lease Obligation"],date),
         "Total_Liabilities":get(bs,["Total Liabilities Net Minority Interest","Total Liabilities"],date),
         "Equity":get(bs,["Stockholders Equity","Total Equity Gross Minority Interest"],date),
-        "Gross_Profit":get(inc,["Gross Profit"],date),"Operating_Income":get(inc,["Operating Income","EBIT"],date),"Interest_Expense":abs(get(inc,["Interest Expense","Interest Expense Non Operating"],date)),"EBITDA":get(inc,["EBITDA"],date),"Cash":get(bs,["Cash And Cash Equivalents","Cash Cash Equivalents And Short Term Investments"],date),"Accounts_Payable":get(bs,["Accounts Payable","Payables And Accrued Expenses"],date)})
+        "Gross_Profit":get(inc,["Gross Profit","Gross Profit From Business"],date),"Operating_Income":get(inc,["Operating Income","Operating Income Loss","EBIT"],date),"Operating_Expenses":get(inc,["Operating Expense","Operating Expenses","Total Operating Expenses"],date),"Interest_Expense":abs(get(inc,["Interest Expense","Interest Expense Non Operating"],date)),"EBITDA":get(inc,["EBITDA"],date),"Cash":get(bs,["Cash And Cash Equivalents","Cash Cash Equivalents And Short Term Investments"],date),"Accounts_Payable":get(bs,["Accounts Payable","Payables And Accrued Expenses"],date)})
     df=pd.DataFrame(rows).sort_values("Year").reset_index(drop=True)
+    # Provider labels differ by company. Derive gross profit only when revenue and COGS are both reported.
+    df["Gross_Profit"]=df["Gross_Profit"].where(df["Gross_Profit"].notna(),df["Revenue"]-df["COGS"])
+    # Use reported EBIT/operating income first; otherwise derive from gross profit less operating expenses.
+    df["Operating_Income"]=df["Operating_Income"].where(df["Operating_Income"].notna(),df["Gross_Profit"]-df["Operating_Expenses"])
     df["Prior_Total_Assets"]=df["Total_Assets"].shift(1)
     df["Prior_Receivables"]=df["Receivables"].shift(1)
     df["Prior_Inventory"]=df["Inventory"].shift(1)
@@ -52,7 +56,7 @@ def fetch_data(symbol):
 
 def calculate(raw):
     d=raw.copy().sort_values("Year").reset_index(drop=True)
-    for col in REQ[1:]+["Prior_Total_Assets","Prior_Receivables","Gross_Profit","Operating_Income","Interest_Expense","EBITDA","Cash","Accounts_Payable","Prior_Inventory","Prior_Equity","Prior_Payables"]:
+    for col in REQ[1:]+["Prior_Total_Assets","Prior_Receivables","Gross_Profit","Operating_Income","Operating_Expenses","Interest_Expense","EBITDA","Cash","Accounts_Payable","Prior_Inventory","Prior_Equity","Prior_Payables"]:
         if col not in d: d[col]=np.nan
         d[col]=pd.to_numeric(d[col],errors="coerce")
     def div(a,b): return np.where(pd.notna(b)&(b!=0),a/b,np.nan)
@@ -196,10 +200,10 @@ def dashboard(raw,company,source,ticker=None,price=None):
     with tabs[6]:
         st.subheader("Common-size income statement")
         common=pd.DataFrame({"Gross profit":d["Gross_Profit"]/d["Revenue"],"Operating income":d["Operating_Income"]/d["Revenue"],"Net income":d["PAT"]/d["Revenue"]},index=d["Year"])
-        st.dataframe(common.style.format("{:.1%}"),use_container_width=True)
+        st.dataframe(common.style.format("{:.1%}",na_rep="—"),use_container_width=True)
         st.subheader("Common-size balance sheet")
         common_bs=pd.DataFrame({"Receivables":d["Receivables"]/d["Total_Assets"],"Inventory":d["Inventory"]/d["Total_Assets"],"Current assets":d["Current_Assets"]/d["Total_Assets"],"Total liabilities":d["Total_Liabilities"]/d["Total_Assets"],"Equity":d["Equity"]/d["Total_Assets"]},index=d["Year"])
-        st.dataframe(common_bs.style.format("{:.1%}"),use_container_width=True)
+        st.dataframe(common_bs.style.format("{:.1%}",na_rep="—"),use_container_width=True)
         st.subheader("Horizontal trend index (first year = 100)")
         st.line_chart(d.set_index("Year")[["Revenue_Index","PAT_Index"]],use_container_width=True)
     with tabs[7]:
