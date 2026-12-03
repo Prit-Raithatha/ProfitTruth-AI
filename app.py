@@ -10,7 +10,6 @@ st.info("Live market and statement data are retrieved from Yahoo Finance via yfi
 
 REQ=["Year","Revenue","PAT","CFO","Capex","Total_Assets","Receivables","Current_Assets","Current_Liabilities","Inventory","COGS","Depreciation","Total_Debt","Total_Liabilities","Equity"]
 
-@st.cache_data(ttl=3600,show_spinner=False)
 def fetch_data(symbol):
     import yfinance as yf
     t=yf.Ticker(symbol.strip().upper())
