@@ -75,16 +75,6 @@ def calculate(raw):
     d["Invested_Capital"]=d["Equity"]+d["Total_Debt"]-d["Cash"]
     d["NOPAT"]=d["Operating_Income"]*(1-0.25)
     d["ROIIC"]=div(d["NOPAT"]-d["NOPAT"].shift(1),d["Invested_Capital"]-d["Invested_Capital"].shift(1))
-    d["Modified_DuPont"]=d["Operating_Margin"]*div(d["PBT"],d["Operating_Income"])*div(d["PAT"],d["PBT"])*d["Asset_Turnover"]*d["Equity_Multiplier"]
-    d["DSRI"]=div(div(d["Receivables"],d["Revenue"]),div(d["Prior_Receivables"],d["Revenue"].shift(1)))
-    d["GMI"]=div(div(d["Prior_Gross_Profit"],d["Revenue"].shift(1)),div(d["Gross_Profit"],d["Revenue"]))
-    d["AQI"]=div(1-div(d["Current_Assets"]+d["PPE"],d["Total_Assets"]),1-div(d["Current_Assets"].shift(1)+d["Prior_PPE"],d["Prior_Total_Assets"]))
-    d["SGI"]=div(d["Revenue"],d["Revenue"].shift(1))
-    d["DEPI"]=div(div(d["Depreciation"].shift(1),d["Depreciation"].shift(1)+d["Prior_PPE"]),div(d["Depreciation"],d["Depreciation"]+d["PPE"]))
-    d["SGAI"]=div(div(d["SGA"],d["Revenue"]),div(d["Prior_SGA"],d["Revenue"].shift(1)))
-    d["LVGI"]=div(div(d["Total_Debt"]+d["Total_Liabilities"]-d["Total_Debt"],d["Total_Assets"]),div(d["Prior_Total_Debt"]+(d["Total_Liabilities"].shift(1)-d["Prior_Total_Debt"]),d["Prior_Total_Assets"]))
-    d["TATA"]=d["Sloan_TATA"]
-    d["Beneish_M"]= -4.84+0.92*d["DSRI"]+0.528*d["GMI"]+0.404*d["AQI"]+0.892*d["SGI"]+0.115*d["DEPI"]-0.172*d["SGAI"]+4.679*d["TATA"]-0.327*d["LVGI"]
     d["CFO_PAT"]=div(d["CFO"],d["PAT"])
     d["FCF_PAT"]=div(d["FCF"],d["PAT"])
     d["Sloan_TATA"]=div(d["PAT"]-d["CFO"],(d["Total_Assets"]+d["Prior_Total_Assets"])/2)
@@ -117,6 +107,16 @@ def calculate(raw):
     d["ROCE"]=div(d["Operating_Income"],d["Total_Assets"]-d["Current_Liabilities"])
     d["Revenue_Index"]=div(d["Revenue"],d["Revenue"].iloc[0])*100
     d["PAT_Index"]=div(d["PAT"],d["PAT"].iloc[0])*100
+    d["Modified_DuPont"]=d["Operating_Margin"]*div(d["PBT"],d["Operating_Income"])*div(d["PAT"],d["PBT"])*d["Asset_Turnover"]*d["Equity_Multiplier"]
+    d["DSRI"]=div(div(d["Receivables"],d["Revenue"]),div(d["Prior_Receivables"],d["Revenue"].shift(1)))
+    d["GMI"]=div(div(d["Prior_Gross_Profit"],d["Revenue"].shift(1)),div(d["Gross_Profit"],d["Revenue"]))
+    d["AQI"]=div(1-div(d["Current_Assets"]+d["PPE"],d["Total_Assets"]),1-div(d["Current_Assets"].shift(1)+d["Prior_PPE"],d["Prior_Total_Assets"]))
+    d["SGI"]=div(d["Revenue"],d["Revenue"].shift(1))
+    d["DEPI"]=div(div(d["Depreciation"].shift(1),d["Depreciation"].shift(1)+d["Prior_PPE"]),div(d["Depreciation"],d["Depreciation"]+d["PPE"]))
+    d["SGAI"]=div(div(d["SGA"],d["Revenue"]),div(d["Prior_SGA"],d["Revenue"].shift(1)))
+    d["LVGI"]=div(div(d["Total_Debt"]+d["Total_Liabilities"]-d["Total_Debt"],d["Total_Assets"]),div(d["Prior_Total_Debt"]+(d["Total_Liabilities"].shift(1)-d["Prior_Total_Debt"]),d["Prior_Total_Assets"]))
+    d["TATA"]=d["Sloan_TATA"]
+    d["Beneish_M"]= -4.84+0.92*d["DSRI"]+0.528*d["GMI"]+0.404*d["AQI"]+0.892*d["SGI"]+0.115*d["DEPI"]-0.172*d["SGAI"]+4.679*d["TATA"]-0.327*d["LVGI"]
     return d
 
 def score_row(r):
@@ -189,11 +189,12 @@ def dashboard(raw,company,source,ticker=None,price=None):
         q[2].metric("Net margin",fmt(r.Net_Margin,"pct"))
         q[3].metric("ROE",fmt(r.ROE,"pct"))
         st.line_chart(d.set_index("Year")[["Gross_Margin","Operating_Margin","Net_Margin"]],use_container_width=True)
-        st.subheader("ROA, ROE and ROCE")
+        st.subheader("ROA, ROE, ROCE and ROIC")
+        st.metric("ROIC (25% tax proxy)",fmt(r.ROIC,"pct"),help="NOPAT / (debt + equity − cash); uses a flat 25% tax proxy, not a company-specific effective tax rate.")
         st.line_chart(d.set_index("Year")[["ROA","ROE","ROCE"]],use_container_width=True)
         st.subheader("Three-step DuPont")
         st.write("ROE = net profit margin × total asset turnover × equity multiplier.")
-        st.dataframe(d[["Year","Net_Margin","Asset_Turnover","Equity_Multiplier","ROE","DuPont_ROE"]],use_container_width=True,hide_index=True)
+        st.dataframe(d[["Year","Net_Margin","Asset_Turnover","Equity_Multiplier","ROE","DuPont_ROE","Modified_DuPont"]],use_container_width=True,hide_index=True)
     with tabs[3]:
         st.subheader("Efficiency and cash conversion cycle")
         q=st.columns(4)
