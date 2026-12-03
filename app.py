@@ -40,10 +40,14 @@ def fetch_data(symbol):
         "Depreciation":abs(get(cf,["Depreciation And Amortization","Depreciation"],date)),
         "Total_Debt":get(bs,["Total Debt","Long Term Debt And Capital Lease Obligation"],date),
         "Total_Liabilities":get(bs,["Total Liabilities Net Minority Interest","Total Liabilities"],date),
-        "Equity":get(bs,["Stockholders Equity","Total Equity Gross Minority Interest"],date),\n        "Gross_Profit":get(inc,["Gross Profit"],date),"Operating_Income":get(inc,["Operating Income","EBIT"],date),"Interest_Expense":abs(get(inc,["Interest Expense","Interest Expense Non Operating"],date)),"EBITDA":get(inc,["EBITDA"],date),"Cash":get(bs,["Cash And Cash Equivalents","Cash Cash Equivalents And Short Term Investments"],date),"Accounts_Payable":get(bs,["Accounts Payable","Payables And Accrued Expenses"],date)})
+        "Equity":get(bs,["Stockholders Equity","Total Equity Gross Minority Interest"],date),
+        "Gross_Profit":get(inc,["Gross Profit"],date),"Operating_Income":get(inc,["Operating Income","EBIT"],date),"Interest_Expense":abs(get(inc,["Interest Expense","Interest Expense Non Operating"],date)),"EBITDA":get(inc,["EBITDA"],date),"Cash":get(bs,["Cash And Cash Equivalents","Cash Cash Equivalents And Short Term Investments"],date),"Accounts_Payable":get(bs,["Accounts Payable","Payables And Accrued Expenses"],date)})
     df=pd.DataFrame(rows).sort_values("Year").reset_index(drop=True)
     df["Prior_Total_Assets"]=df["Total_Assets"].shift(1)
     df["Prior_Receivables"]=df["Receivables"].shift(1)
+    df["Prior_Inventory"]=df["Inventory"].shift(1)
+    df["Prior_Equity"]=df["Equity"].shift(1)
+    df["Prior_Payables"]=df["Accounts_Payable"].shift(1)
     return t,df
 
 def calculate(raw):
@@ -62,7 +66,29 @@ def calculate(raw):
     d["Revenue_Growth"]=d["Revenue"].pct_change()
     d["Debt_Equity"]=div(d["Total_Debt"],d["Equity"])
     d["Liabilities_Assets"]=div(d["Total_Liabilities"],d["Total_Assets"])
-    d["Asset_Turnover"]=div(d["Revenue"],d["Total_Assets"])
+    d["Asset_Turnover"]=div(d["Revenue"],(d["Total_Assets"]+d["Prior_Total_Assets"])/2)
+    d["Gross_Margin"]=div(d["Gross_Profit"],d["Revenue"])
+    d["Operating_Margin"]=div(d["Operating_Income"],d["Revenue"])
+    d["Net_Margin"]=div(d["PAT"],d["Revenue"])
+    d["ROA"]=div(d["PAT"],(d["Total_Assets"]+d["Prior_Total_Assets"])/2)
+    d["ROE"]=div(d["PAT"],(d["Equity"]+d["Prior_Equity"])/2)
+    d["Equity_Multiplier"]=div((d["Total_Assets"]+d["Prior_Total_Assets"])/2,(d["Equity"]+d["Prior_Equity"])/2)
+    d["DuPont_ROE"]=d["Net_Margin"]*d["Asset_Turnover"]*d["Equity_Multiplier"]
+    d["Quick_Ratio"]=div(d["Current_Assets"]-d["Inventory"],d["Current_Liabilities"])
+    d["Cash_Ratio"]=div(d["Cash"],d["Current_Liabilities"])
+    d["Debt_Assets"]=div(d["Total_Debt"],d["Total_Assets"])
+    d["Debt_Capital"]=div(d["Total_Debt"],d["Total_Debt"]+d["Equity"])
+    d["Interest_Coverage"]=div(d["Operating_Income"],d["Interest_Expense"])
+    d["Inventory_Turnover"]=div(d["COGS"],(d["Inventory"]+d["Prior_Inventory"])/2)
+    d["Days_Inventory"]=div(365,d["Inventory_Turnover"])
+    d["Receivables_Turnover"]=div(d["Revenue"],(d["Receivables"]+d["Prior_Receivables"])/2)
+    d["DSO"]=div(365,d["Receivables_Turnover"])
+    d["Payables_Turnover"]=div(d["COGS"],(d["Accounts_Payable"]+d["Prior_Payables"])/2)
+    d["DPO"]=div(365,d["Payables_Turnover"])
+    d["Cash_Conversion_Cycle"]=d["DSO"]+d["Days_Inventory"]-d["DPO"]
+    d["ROCE"]=div(d["Operating_Income"],d["Total_Assets"]-d["Current_Liabilities"])
+    d["Revenue_Index"]=div(d["Revenue"],d["Revenue"].iloc[0])*100
+    d["PAT_Index"]=div(d["PAT"],d["PAT"].iloc[0])*100
     return d
 
 def score_row(r):
@@ -128,20 +154,55 @@ def dashboard(raw,company,source,ticker=None,price=None):
         st.write("Sloan/TATA is calculated as (PAT − CFO) divided by average total assets. A higher positive value indicates a larger accrual component; interpretation requires accounting and industry context.")
         st.dataframe(d[["Year","PAT","CFO","FCF","CFO_PAT","FCF_PAT","Sloan_TATA"]],use_container_width=True,hide_index=True)
     with tabs[2]:
+        st.subheader("Profitability and returns")
+        q=st.columns(4)
+        q[0].metric("Gross margin",fmt(r.Gross_Margin,"pct"))
+        q[1].metric("Operating margin",fmt(r.Operating_Margin,"pct"))
+        q[2].metric("Net margin",fmt(r.Net_Margin,"pct"))
+        q[3].metric("ROE",fmt(r.ROE,"pct"))
+        st.line_chart(d.set_index("Year")[["Gross_Margin","Operating_Margin","Net_Margin"]],use_container_width=True)
+        st.subheader("ROA, ROE and ROCE")
+        st.line_chart(d.set_index("Year")[["ROA","ROE","ROCE"]],use_container_width=True)
+        st.subheader("Three-step DuPont")
+        st.write("ROE = net profit margin × total asset turnover × equity multiplier.")
+        st.dataframe(d[["Year","Net_Margin","Asset_Turnover","Equity_Multiplier","ROE","DuPont_ROE"]],use_container_width=True,hide_index=True)
+    with tabs[3]:
+        st.subheader("Efficiency and cash conversion cycle")
+        q=st.columns(4)
+        q[0].metric("Inventory turnover",fmt(r.Inventory_Turnover,"ratio"))
+        q[1].metric("Days inventory",fmt(r.Days_Inventory))
+        q[2].metric("Days sales outstanding",fmt(r.DSO))
+        q[3].metric("Cash conversion cycle",fmt(r.Cash_Conversion_Cycle))
+        st.line_chart(d.set_index("Year")[["Inventory_Turnover","Receivables_Turnover","Payables_Turnover"]],use_container_width=True)
+        st.dataframe(d[["Year","Inventory_Turnover","Days_Inventory","Receivables_Turnover","DSO","Payables_Turnover","DPO","Cash_Conversion_Cycle"]],use_container_width=True,hide_index=True)
+        st.caption("CCC = DSO + days inventory − DPO. COGS is used as a proxy for purchases when purchase data are unavailable.")
+    with tabs[4]:
         st.subheader("Working-capital quality")
         a,b=st.columns(2)
         with a: st.line_chart(d.set_index("Year")[["Receivables","Inventory"]],use_container_width=True)
         with b: st.line_chart(d.set_index("Year")[["Receivables_Growth","Revenue_Growth"]],use_container_width=True)
         st.dataframe(d[["Year","Revenue","Receivables","Receivables_Growth","Revenue_Growth","Inventory","COGS"]],use_container_width=True,hide_index=True)
-        st.write("Investigate receivables ageing, overdue balances, expected-credit-loss provisions, customer concentration, related-party sales and inventory obsolescence.")
-    with tabs[3]:
-        st.subheader("Short-term liquidity and balance-sheet leverage")
+        st.write("Investigate receivables ageing, overdue balances, provisions, customer concentration and inventory obsolescence.")
+    with tabs[5]:
+        st.subheader("Liquidity and solvency")
+        q=st.columns(3)
+        q[0].metric("Quick ratio",fmt(r.Quick_Ratio,"ratio"))
+        q[1].metric("Cash ratio",fmt(r.Cash_Ratio,"ratio"))
+        q[2].metric("Interest coverage",fmt(r.Interest_Coverage,"ratio"))
         a,b=st.columns(2)
-        with a: st.line_chart(d.set_index("Year")[["Current_Ratio","OCF_CL"]],use_container_width=True)
-        with b: st.line_chart(d.set_index("Year")[["Debt_Equity","Liabilities_Assets"]],use_container_width=True)
-        st.dataframe(d[["Year","Current_Assets","Current_Liabilities","Current_Ratio","CFO","OCF_CL","Total_Debt","Equity","Debt_Equity","Liabilities_Assets"]],use_container_width=True,hide_index=True)
-        st.write("Review debt maturity schedules, interest coverage, covenant terms, contingent liabilities and cash restrictions. Ratios need sector-specific interpretation.")
-    with tabs[4]:
+        with a: st.line_chart(d.set_index("Year")[["Current_Ratio","Quick_Ratio","Cash_Ratio"]],use_container_width=True)
+        with b: st.line_chart(d.set_index("Year")[["Debt_Equity","Debt_Assets","Debt_Capital"]],use_container_width=True)
+        st.dataframe(d[["Year","Current_Ratio","Quick_Ratio","Cash_Ratio","Debt_Equity","Debt_Assets","Debt_Capital","Interest_Coverage"]],use_container_width=True,hide_index=True)
+    with tabs[6]:
+        st.subheader("Common-size income statement")
+        common=pd.DataFrame({"Gross profit":d["Gross_Profit"]/d["Revenue"],"Operating income":d["Operating_Income"]/d["Revenue"],"Net income":d["PAT"]/d["Revenue"]},index=d["Year"])
+        st.dataframe(common.style.format("{:.1%}"),use_container_width=True)
+        st.subheader("Common-size balance sheet")
+        common_bs=pd.DataFrame({"Receivables":d["Receivables"]/d["Total_Assets"],"Inventory":d["Inventory"]/d["Total_Assets"],"Current assets":d["Current_Assets"]/d["Total_Assets"],"Total liabilities":d["Total_Liabilities"]/d["Total_Assets"],"Equity":d["Equity"]/d["Total_Assets"]},index=d["Year"])
+        st.dataframe(common_bs.style.format("{:.1%}"),use_container_width=True)
+        st.subheader("Horizontal trend index (first year = 100)")
+        st.line_chart(d.set_index("Year")[["Revenue_Index","PAT_Index"]],use_container_width=True)
+    with tabs[7]:
         st.subheader("Market context — separate from accounting score")
         if price is not None and not price.empty:
             st.line_chart(price[["Close"]],use_container_width=True)
@@ -153,7 +214,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
                 fields=["marketCap","trailingPE","forwardPE","priceToBook","dividendYield","beta","sector","industry","currency"]
                 st.json({x:info.get(x) for x in fields if info.get(x) is not None})
             except Exception: st.caption("Company profile and valuation fields were not returned.")
-    with tabs[5]:
+    with tabs[8]:
         st.subheader("Investigation alerts")
         if flags:
             for name,msg in flags: st.warning(f"**{name}:** {msg}")
@@ -164,7 +225,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
         with st.expander("AI analyst brief (copy into your preferred AI assistant)"):
             st.code(brief)
             st.download_button("Download analyst brief",brief.encode(),"profittruth_analyst_brief.txt")
-    with tabs[6]:
+    with tabs[9]:
         st.write("Live ticker data and market prices are retrieved from Yahoo Finance through yfinance, an unofficial interface. Yahoo Finance is an aggregator, not the legal filing source. Verify figures against exchange disclosures and audited annual reports.")
         st.write("Net Income is used as a PAT proxy when available. FCF = CFO − positive capex spend. Prior-year assets and receivables are derived from the preceding annual period.")
         st.write("The 0–100 score equally weights five heuristic indicators. It is not statistically validated, sector-adjusted, or a fraud detector. Missing fields remain unavailable; they are not silently imputed.")
