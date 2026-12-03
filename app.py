@@ -158,7 +158,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
     k[3].metric("CFO / PAT",fmt(r.CFO_PAT,"ratio"))
     k[4].metric("Free cash flow",fmt(r.FCF))
     st.caption("Financial amounts are displayed in the units/currency returned by the provider or supplied CSV. Check filings for scale and currency.")
-    tabs=st.tabs(["Executive overview","Earnings quality","Profitability & DuPont","Efficiency & cash cycle","Working capital","Liquidity & leverage","Market context","Liquidity Toolkit","Forensic score models","Project finance lab","Alerts & analyst brief","Data & methodology"])
+    tabs=st.tabs(["Executive overview","Earnings quality","Profitability & DuPont","Efficiency & cash cycle","Working capital","Liquidity & leverage","Market context","Peer Comparison","Liquidity Toolkit","Forensic score models","Project finance lab","Alerts & analyst brief","Data & methodology"])
     with tabs[0]:
         a,b=st.columns([1.5,1])
         with a:
@@ -234,6 +234,191 @@ def dashboard(raw,company,source,ticker=None,price=None):
                 fields=["marketCap","trailingPE","forwardPE","priceToBook","dividendYield","beta","sector","industry","currency"]
                 st.json({x:info.get(x) for x in fields if info.get(x) is not None})
             except Exception: st.caption("Company profile and valuation fields were not returned.")
+                
+    with tabs[7]:
+        st.header("Peer Comparison")
+        st.write(
+            "Compare the selected company with competitors using "
+            "financial statements, profitability, liquidity, leverage "
+            "and efficiency ratios."
+        )
+
+        peer_input = st.text_input(
+            "Enter competitor ticker symbols, separated by commas",
+            placeholder="TATACONSUM.NS, VBL.NS, HINDUNILVR.NS",
+            key="peer_comparison_tickers"
+        )
+
+        if st.button("Compare Companies", key="compare_peer_companies"):
+            peer_symbols = list(dict.fromkeys(
+                x.strip().upper()
+                for x in peer_input.split(",")
+                if x.strip()
+            ))
+
+            if not peer_symbols:
+                st.warning("Please enter at least one competitor ticker.")
+            else:
+                peer_frames = []
+
+                # Add the currently selected company
+                selected_data = calculate(raw)
+                selected_data = selected_data.copy()
+                selected_data["Company"] = company
+                peer_frames.append(selected_data)
+
+                # Retrieve competitor financial data
+                for symbol in peer_symbols:
+                    try:
+                        _, peer_raw = fetch_data(symbol)
+                        peer_data = calculate(peer_raw).copy()
+                        peer_data["Company"] = symbol
+                        peer_frames.append(peer_data)
+                    except Exception as e:
+                        st.warning(
+                            f"Could not retrieve data for {symbol}: {e}"
+                        )
+
+                if len(peer_frames) > 1:
+                    common_years = set(
+                        peer_frames[0]["Year"].dropna().astype(int)
+                    )
+
+                    for frame in peer_frames[1:]:
+                        common_years &= set(
+                            frame["Year"].dropna().astype(int)
+                        )
+
+                    if not common_years:
+                        st.warning(
+                            "No common financial year found. "
+                            "The companies may have different reporting periods."
+                        )
+                    else:
+                        comparison_year = max(common_years)
+                        rows = []
+
+                        for frame in peer_frames:
+                            matching = frame[
+                                frame["Year"] == comparison_year
+                            ]
+
+                            if not matching.empty:
+                                rows.append(matching.iloc[-1])
+
+                        comparison = pd.DataFrame(rows)
+
+                        st.subheader(
+                            f"Financial comparison — FY {comparison_year}"
+                        )
+
+                        metrics = {
+                            "Revenue": "Revenue",
+                            "Net Profit": "PAT",
+                            "Operating Cash Flow": "CFO",
+                            "Free Cash Flow": "FCF",
+                            "Gross Margin": "Gross_Margin",
+                            "Operating Margin": "Operating_Margin",
+                            "Net Margin": "Net_Margin",
+                            "ROE": "ROE",
+                            "ROA": "ROA",
+                            "Current Ratio": "Current_Ratio",
+                            "Quick Ratio": "Quick_Ratio",
+                            "Debt to Equity": "Debt_Equity",
+                            "Interest Coverage": "Interest_Coverage",
+                            "Inventory Turnover": "Inventory_Turnover",
+                            "Receivables Turnover": "Receivables_Turnover",
+                            "Cash Conversion Cycle": "Cash_Conversion_Cycle"
+                        }
+
+                        available = [
+                            name for name, column in metrics.items()
+                            if column in comparison.columns
+                        ]
+
+                        st.dataframe(
+                            comparison[
+                                ["Company"] +
+                                [metrics[name] for name in available]
+                            ].rename(
+                                columns={
+                                    metrics[name]: name
+                                    for name in available
+                                }
+                            ),
+                            use_container_width=True,
+                            hide_index=True
+                        )
+
+                        st.subheader("Visual peer comparison")
+
+                        selected_metric = st.selectbox(
+                            "Select financial indicator",
+                            available,
+                            key="peer_comparison_metric"
+                        )
+
+                        selected_column = metrics[selected_metric]
+
+                        chart_data = comparison.set_index("Company")[
+                            [selected_column]
+                        ].dropna()
+
+                        if not chart_data.empty:
+                            st.bar_chart(
+                                chart_data,
+                                use_container_width=True
+                            )
+
+                            st.metric(
+                                "Peer group average",
+                                round(
+                                    chart_data[selected_column].mean(), 3
+                                )
+                            )
+
+                            st.metric(
+                                "Peer group median",
+                                round(
+                                    chart_data[selected_column].median(), 3
+                                )
+                            )
+
+                        st.subheader("Peer ranking")
+
+                        ranking = comparison[
+                            ["Company", selected_column]
+                        ].dropna().sort_values(
+                            selected_column,
+                            ascending=selected_metric in [
+                                "Debt to Equity",
+                                "Cash Conversion Cycle"
+                            ]
+                        )
+
+                        ranking.insert(
+                            0, "Rank", range(1, len(ranking) + 1)
+                        )
+
+                        st.dataframe(
+                            ranking,
+                            use_container_width=True,
+                            hide_index=True
+                        )
+
+                        st.caption(
+                            "Peer comparisons are screening tools. "
+                            "Consider industry differences, reporting periods "
+                            "and accounting policies before drawing conclusions."
+                        )
+                else:
+                    st.warning("No competitor data could be loaded.")
+        else:
+            st.info(
+                "Enter competitor tickers and click Compare Companies "
+                "to generate the peer comparison."
+            )
+
     with tabs[10]:
         st.subheader("Investigation alerts")
         if flags:
