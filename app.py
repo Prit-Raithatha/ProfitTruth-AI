@@ -435,7 +435,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
         st.write("Net Income is used as a PAT proxy when available. FCF = CFO − positive capex spend. Prior-year assets and receivables are derived from the preceding annual period.")
         st.write("The 0–100 score equally weights five heuristic indicators. It is not statistically validated, sector-adjusted, or a fraud detector. Missing fields remain unavailable; they are not silently imputed.")
         st.write("If source labels, consolidated/standalone basis or fiscal year differ from the annual report, reconcile before using the analysis.")
-    with tabs[7]:
+    with tabs[12]:
         st.subheader("Liquidity Toolkit — lecture methods")
         st.caption("Weighted current ratio is a sensitivity analysis. Set recovery weights to reflect asset quality; it is not a universal standard.")
         cash_w=st.slider("Cash realisation weight",0.0,1.0,1.0,0.05)
