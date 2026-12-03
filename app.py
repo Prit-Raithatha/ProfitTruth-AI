@@ -222,7 +222,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
         with a: st.line_chart(d.set_index("Year")[["Current_Ratio","Quick_Ratio","Cash_Ratio"]],use_container_width=True)
         with b: st.line_chart(d.set_index("Year")[["Debt_Equity","Debt_Assets","Debt_Capital"]],use_container_width=True)
         st.dataframe(d[["Year","Current_Ratio","Quick_Ratio","Cash_Ratio","Debt_Equity","Debt_Assets","Debt_Capital","Interest_Coverage"]],use_container_width=True,hide_index=True)
-    with tabs[7]:
+    with tabs[6]:
         st.subheader("Market context — separate from accounting score")
         if price is not None and not price.empty:
             st.line_chart(price[["Close"]],use_container_width=True)
@@ -250,7 +250,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
         st.write("Net Income is used as a PAT proxy when available. FCF = CFO − positive capex spend. Prior-year assets and receivables are derived from the preceding annual period.")
         st.write("The 0–100 score equally weights five heuristic indicators. It is not statistically validated, sector-adjusted, or a fraud detector. Missing fields remain unavailable; they are not silently imputed.")
         st.write("If source labels, consolidated/standalone basis or fiscal year differ from the annual report, reconcile before using the analysis.")
-    with tabs[8]:
+    with tabs[7]:
         st.subheader("Liquidity Toolkit — lecture methods")
         st.caption("Weighted current ratio is a sensitivity analysis. Set recovery weights to reflect asset quality; it is not a universal standard.")
         cash_w=st.slider("Cash realisation weight",0.0,1.0,1.0,0.05)
@@ -281,7 +281,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
             st.metric("Cash runway",f"{cash_balance/burn:.1f} months" if burn>0 else "No net burn on entered assumptions")
         st.subheader("TACR — maturity matching")
         st.write("TACR requires the timing/maturity profile of cash inflows and current liabilities. It cannot be responsibly inferred from aggregate annual balance-sheet totals. Use the receivables ageing and liability maturity schedule before concluding.")
-    with tabs[9]:
+    with tabs[8]:
         st.subheader("Beneish M-Score — manipulation-risk screen")
         st.write("The lecture formula uses DSRI, GMI, AQI, SGI, DEPI, SGAI, TATA and LVGI. It is a screening model, not proof of manipulation, and the lecture notes caution against applying it to banks and insurers.")
         st.latex(r"M=-4.84+0.92DSRI+0.528GMI+0.404AQI+0.892SGI+0.115DEPI-0.172SGAI+4.679TATA-0.327LVGI")
@@ -294,7 +294,7 @@ def dashboard(raw,company,source,ticker=None,price=None):
         st.subheader("Forensic evidence checklist")
         st.markdown("- Verify revenue with invoices, customer confirmations, GST records and bank collections.\n- Review subsidiary substance, related-party links and consolidation entries.\n- Trace funding source-to-use through bank statements; test for circular flows/round-tripping.\n- Review auditor opinion: unqualified, qualified, adverse or disclaimer.\n- Review one-time gains, expense classification shifts, capitalised costs and cash-flow classification.")
         st.warning("A statistical score cannot establish fraud. Confirm every alert against audited notes, exchange filings and independent evidence.")
-    with tabs[10]:
+    with tabs[9]:
         st.subheader("Project finance and debt-service calculator")
         st.caption("Enter project-level forecast figures. This is not calculated from historical company statements.")
         cfads=st.number_input("Annual CFADS",min_value=0.0,value=0.0,step=1.0)
